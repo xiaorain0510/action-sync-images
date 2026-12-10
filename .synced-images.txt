@@ -1,2 +1,2 @@
 # 已成功同步的镜像状态文件，由 workflow 自动维护，请勿手动编辑。
-# 待同步 = images_list.txt - 本文件
+gcr.io/kaniko-project/executor:v1.13.0
