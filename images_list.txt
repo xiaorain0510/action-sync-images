@@ -7,5 +7,6 @@
 #      其中 REGISTRY、NAMESPACE 来自 GitHub Secrets
 #   4. 新增镜像只需在本文件追加一行，push 后 workflow 会自动 diff 出新增项同步
 #   5. 已成功同步的镜像记录在 .synced-images.txt，由 workflow 自动维护，勿手改
+#   (touch to trigger run: debug logging added)
 
 gcr.io/kaniko-project/executor:v1.13.0
