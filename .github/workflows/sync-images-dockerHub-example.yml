@@ -28,15 +28,6 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Debug config
-        run: |
-          echo "REGISTRY   = ${REGISTRY:-<empty>}"
-          echo "NAMESPACE  = ${NAMESPACE:-<empty>}"
-          u="${{ secrets.DOCKER_USERNAME }}"
-          echo "USERNAME   = ${u:0:2}**** (len=${#u})"
-          p="${{ secrets.DOCKER_PASSWORD }}"
-          echo "PASSWORD   = <${p:+set}${p:-empty}> (len=${#p})"
-
       - name: Compute pending images
         id: plan
         run: |
