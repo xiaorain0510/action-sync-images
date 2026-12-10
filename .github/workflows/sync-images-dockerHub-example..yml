@@ -1,27 +1,85 @@
-# 工作流名称
-name: Sync-Images-to-Aliyun-ACR-Example
-# 工作流运行时显示名称
-run-name: ${{ github.actor }} is Sync Images to Aliyun ACR.
-# 怎样触发工作流
+name: Sync-Images-to-Aliyun-ACR
+run-name: ${{ github.actor }} sync new images to Aliyun ACR
+
 on:
   push:
     branches: [ "main" ]
+    paths:
+      - images_list.txt
   pull_request:
     branches: [ "main" ]
-
-  # Allows you to run this workflow manually from the Actions tab
   workflow_dispatch:
 
-# 工作流程任务（通常含有一个或多个步骤）
+permissions:
+  contents: write
+
+env:
+  REGISTRY: ${{ secrets.REGISTRY }}
+  NAMESPACE: ${{ secrets.NAMESPACE }}
+  LIST_FILE: images_list.txt
+  STATE_FILE: .synced-images.txt
+
 jobs:
-  syncimages:
+  sync:
     runs-on: ubuntu-latest
     steps:
-    - name: Use Skopeo Tools Sync Image to Aliyun ACR
-      run: |
-        #!/usr/bin/env bash
-        # DOCKER_USERNAME / DOCKER_PASSWORD 现存放阿里云 ACR 的访问凭证
-        skopeo copy \
-          --dest-creds "${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}" \
-          docker://gcr.io/kaniko-project/executor:v1.13.0 \
-          docker://registry.cn-shanghai.aliyuncs.com/makeboluo_images/kaniko-executor:v1.13.0
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Compute pending images
+        id: plan
+        run: |
+          set -euo pipefail
+          grep -vE '^[[:space:]]*(#|$)' "$LIST_FILE" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sort -u > /tmp/want.txt
+          { grep -vE '^[[:space:]]*(#|$)' "$STATE_FILE" || true; } | sed 's/^[[:space:]]*//;s/[[:space:]]*$//' | sort -u > /tmp/have.txt
+          comm -23 /tmp/want.txt /tmp/have.txt > /tmp/pending.txt
+          pend=$(wc -l < /tmp/pending.txt | tr -d ' ')
+          echo "want=$(wc -l < /tmp/want.txt) have=$(wc -l < /tmp/have.txt) pending=$pend"
+          echo "----- pending -----"
+          cat /tmp/pending.txt || true
+          echo "pending=$pend" >> "$GITHUB_OUTPUT"
+
+      - name: Sync pending images
+        if: steps.plan.outputs.pending != '0'
+        run: |
+          set -uo pipefail
+          if [ -z "$REGISTRY" ] || [ -z "$NAMESPACE" ]; then
+            echo "REGISTRY / NAMESPACE secrets are required but empty"; exit 1
+          fi
+          creds="${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}"
+          ok=0; skip=0; fail=0; : > /tmp/new_ok.txt
+          while IFS= read -r src; do
+            [ -z "$src" ] && continue
+            short="${src##*/}"; case "$short" in *:*) ;; *) short="$short:latest";; esac
+            dst="$REGISTRY/$NAMESPACE/$short"
+            if skopeo inspect --creds "$creds" "docker://$dst" >/dev/null 2>&1; then
+              echo "SKIP(exists) $short"; echo "$src" >> /tmp/new_ok.txt; skip=$((skip+1)); continue
+            fi
+            echo "COPY $src -> $dst"
+            if skopeo copy --all --dest-creds "$creds" "docker://$src" "docker://$dst"; then
+              echo "$src" >> /tmp/new_ok.txt; ok=$((ok+1))
+            else
+              echo "FAIL $src"; fail=$((fail+1))
+            fi
+          done < /tmp/pending.txt
+          echo "summary: ok=$ok skip=$skip fail=$fail"
+          if [ -s /tmp/new_ok.txt ]; then
+            cat /tmp/new_ok.txt >> "$STATE_FILE"
+            { echo "# 已成功同步的镜像状态文件，由 workflow 自动维护，请勿手动编辑。"
+              grep -vE '^[[:space:]]*(#|$)' "$STATE_FILE" | sort -u; } > "$STATE_FILE.tmp"
+            mv "$STATE_FILE.tmp" "$STATE_FILE"
+          fi
+          test "$fail" -eq 0
+
+      - name: Commit state
+        if: always() && github.event_name != 'pull_request'
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git diff --quiet -- "$STATE_FILE"; then echo "no state change"; exit 0; fi
+          git add "$STATE_FILE"
+          git commit -m "chore: update synced-images [skip ci]"
+          git push origin HEAD:main
