@@ -9,4 +9,4 @@
 #   5. 已成功同步的镜像记录在 .synced-images.txt，由 workflow 自动维护，勿手改
 
 gcr.io/kaniko-project/executor:v1.13.0
-docker.io/library/openjdk:8
+docker.io/library/eclipse-temurin:8
