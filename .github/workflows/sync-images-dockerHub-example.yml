@@ -67,7 +67,7 @@ jobs:
               echo "SKIP(exists) $short"; echo "$src" >> /tmp/new_ok.txt; skip=$((skip+1)); continue
             fi
             echo "COPY $src -> $dst"
-            if skopeo copy --all --dest-creds "$creds" "docker://$src" "docker://$dst"; then
+            if skopeo copy --override-os linux --override-arch amd64 --dest-creds "$creds" "docker://$src" "docker://$dst"; then
               echo "$src" >> /tmp/new_ok.txt; ok=$((ok+1))
             else
               echo "FAIL $src"; fail=$((fail+1))
