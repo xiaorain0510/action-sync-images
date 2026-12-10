@@ -57,17 +57,18 @@ jobs:
           if [ -z "$REGISTRY" ] || [ -z "$NAMESPACE" ]; then
             echo "REGISTRY / NAMESPACE secrets are required but empty"; exit 1
           fi
-          creds="${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}"
+          printf '%s' '${{ secrets.DOCKER_PASSWORD }}' | docker login "$REGISTRY" -u '${{ secrets.DOCKER_USERNAME }}' --password-stdin
           ok=0; skip=0; fail=0; : > /tmp/new_ok.txt
           while IFS= read -r src; do
             [ -z "$src" ] && continue
             short="${src##*/}"; case "$short" in *:*) ;; *) short="$short:latest";; esac
             dst="$REGISTRY/$NAMESPACE/$short"
-            if skopeo inspect --creds "$creds" "docker://$dst" >/dev/null 2>&1; then
+            if skopeo inspect --creds '${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}' "docker://$dst" >/dev/null 2>&1; then
               echo "SKIP(exists) $short"; echo "$src" >> /tmp/new_ok.txt; skip=$((skip+1)); continue
             fi
-            echo "COPY $src -> $dst"
-            if skopeo copy --override-os linux --override-arch amd64 --dest-creds "$creds" "docker://$src" "docker://$dst"; then
+            echo "SYNC $src -> $dst"
+            if docker pull "$src" && docker tag "$src" "$dst" && docker push "$dst"; then
+              docker rmi "$src" "$dst" >/dev/null 2>&1 || true
               echo "$src" >> /tmp/new_ok.txt; ok=$((ok+1))
             else
               echo "FAIL $src"; fail=$((fail+1))
