@@ -14,8 +14,8 @@ permissions:
   contents: write
 
 env:
-  REGISTRY: registry.cn-hangzhou.aliyuncs.com
-  NAMESPACE: xiaorain0510
+  REGISTRY: ${{ secrets.REGISTRY }}
+  NAMESPACE: ${{ secrets.NAMESPACE }}
   LIST_FILE: images_list.txt
   STATE_FILE: .synced-images.txt
 
@@ -45,6 +45,9 @@ jobs:
         if: steps.plan.outputs.pending != '0'
         run: |
           set -uo pipefail
+          if [ -z "$REGISTRY" ] || [ -z "$NAMESPACE" ]; then
+            echo "REGISTRY / NAMESPACE secrets are required but empty"; exit 1
+          fi
           creds="${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}"
           ok=0; skip=0; fail=0; : > /tmp/new_ok.txt
           while IFS= read -r src; do

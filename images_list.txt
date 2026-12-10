@@ -3,7 +3,8 @@
 #   1. 每行一个「源镜像」引用，尽量带 tag（无 tag 时按 latest 处理）
 #   2. 空行与以 # 开头的行会被忽略
 #   3. 目标镜像名 = 源镜像最后一段（repo[:tag]），推送到：
-#      registry.cn-hangzhou.aliyuncs.com/xiaorain0510/<最后一段>
+#      ${REGISTRY}/${NAMESPACE}/<最后一段>
+#      其中 REGISTRY、NAMESPACE 来自 GitHub Secrets
 #   4. 新增镜像只需在本文件追加一行，push 后 workflow 会自动 diff 出新增项同步
 #   5. 已成功同步的镜像记录在 .synced-images.txt，由 workflow 自动维护，勿手改
 
