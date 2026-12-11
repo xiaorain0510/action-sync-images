@@ -10,6 +10,12 @@ on:
     branches: [ "main" ]
   workflow_dispatch:
 
+# 同一时间只跑一个同步任务；新的 push 排队等待，不取消正在跑的任务
+# （避免把已搬运一半的进度作废重跑）。重复项靠目标已存在的 SKIP 检查自动跳过。
+concurrency:
+  group: sync-images
+  cancel-in-progress: false
+
 permissions:
   contents: write
 
@@ -22,6 +28,7 @@ env:
 jobs:
   sync:
     runs-on: ubuntu-latest
+    timeout-minutes: 300
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -43,35 +50,55 @@ jobs:
 
       - name: Sync pending images
         if: steps.plan.outputs.pending != '0'
+        env:
+          CREDS: ${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}
         run: |
           set -uo pipefail
           if [ -z "$REGISTRY" ] || [ -z "$NAMESPACE" ]; then
             echo "REGISTRY / NAMESPACE secrets are required but empty"; exit 1
           fi
-          creds='${{ secrets.DOCKER_USERNAME }}:${{ secrets.DOCKER_PASSWORD }}'
-          ok=0; skip=0; fail=0; : > /tmp/new_ok.txt
-          while IFS= read -r src; do
-            [ -z "$src" ] && continue
-            short="${src##*/}"; case "$short" in *:*) ;; *) short="$short:latest";; esac
-            dst="$REGISTRY/$NAMESPACE/$short"
-            if skopeo inspect --creds "$creds" "docker://$dst" >/dev/null 2>&1; then
-              echo "SKIP(exists) $short"; echo "$src" >> /tmp/new_ok.txt; skip=$((skip+1)); continue
-            fi
-            echo "SYNC $src -> $dst"
-            if skopeo copy --all --dest-creds "$creds" "docker://$src" "docker://$dst"; then
-              echo "$src" >> /tmp/new_ok.txt; ok=$((ok+1))
-            else
-              echo "FAIL $src"; fail=$((fail+1))
-            fi
-          done < /tmp/pending.txt
-          echo "summary: ok=$ok skip=$skip fail=$fail"
+          export REGISTRY NAMESPACE CREDS
+          rm -f /tmp/res.*; mkdir -p /tmp; : > /tmp/new_ok.txt
+
+          # 单镜像搬运：只取 linux/amd64（消费方是 Windows x86），不再用 --all 搬全部架构。
+          # 每个 worker 把结果写进独立文件，避免并发写同一文件竞争；用 xargs -P 并发。
+          cat > /tmp/sync_one.sh <<'EOF'
+          #!/usr/bin/env bash
+          set -uo pipefail
+          src="$1"
+          short="${src##*/}"; case "$short" in *:*) ;; *) short="$short:latest";; esac
+          dst="$REGISTRY/$NAMESPACE/$short"
+          f=$(mktemp -u /tmp/res.XXXXXX)
+          if timeout 60 skopeo inspect --creds "$CREDS" "docker://$dst" >/dev/null 2>&1; then
+            echo "SKIP(exists) $short"; echo "$src" > "$f.ok"; exit 0
+          fi
+          echo "SYNC [amd64] $src -> $dst"
+          if timeout 900 skopeo copy --retry-times 3 \
+               --override-os linux --override-arch amd64 \
+               --dest-creds "$CREDS" "docker://$src" "docker://$dst"; then
+            echo "OK $short"; echo "$src" > "$f.ok"
+          else
+            echo "FAIL $src"; echo "$src" > "$f.fail"
+          fi
+          EOF
+          chmod +x /tmp/sync_one.sh
+
+          xargs -a /tmp/pending.txt -d '\n' -P 3 -n1 /tmp/sync_one.sh
+
+          for okf in /tmp/res.*.ok; do [ -e "$okf" ] && cat "$okf" >> /tmp/new_ok.txt; done
+          sort -u /tmp/new_ok.txt -o /tmp/new_ok.txt
+          failc=$(ls /tmp/res.*.fail 2>/dev/null | wc -l | tr -d ' ')
+          echo "summary: ok=$(wc -l < /tmp/new_ok.txt | tr -d ' ') fail=$failc"
+          if ls /tmp/res.*.fail >/dev/null 2>&1; then
+            echo "----- failed -----"; for ff in /tmp/res.*.fail; do cat "$ff"; done
+          fi
           if [ -s /tmp/new_ok.txt ]; then
             cat /tmp/new_ok.txt >> "$STATE_FILE"
             { echo "# 已成功同步的镜像状态文件，由 workflow 自动维护，请勿手动编辑。"
               grep -vE '^[[:space:]]*(#|$)' "$STATE_FILE" | sort -u; } > "$STATE_FILE.tmp"
             mv "$STATE_FILE.tmp" "$STATE_FILE"
           fi
-          test "$fail" -eq 0
+          test "$failc" -eq 0
 
       - name: Commit state
         if: always() && github.event_name != 'pull_request'
