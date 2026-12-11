@@ -1,3 +1,5 @@
 # 已成功同步的镜像状态文件，由 workflow 自动维护，请勿手动编辑。
 docker.io/library/eclipse-temurin:8
+docker.io/otel/opentelemetry-collector-contrib:0.166.0
+docker.io/otel/opentelemetry-collector:0.166.0
 gcr.io/kaniko-project/executor:v1.13.0
