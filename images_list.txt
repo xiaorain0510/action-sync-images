@@ -10,3 +10,8 @@
 
 gcr.io/kaniko-project/executor:v1.13.0
 docker.io/library/eclipse-temurin:8
+
+# OpenTelemetry Collector（官方 Docker Hub 组织 otel，同版本亦发布到 ghcr.io/open-telemetry/opentelemetry-collector-releases）
+# 版本查询：https://github.com/open-telemetry/opentelemetry-collector-releases/releases
+docker.io/otel/opentelemetry-collector:0.166.0
+docker.io/otel/opentelemetry-collector-contrib:0.166.0
