@@ -66,6 +66,7 @@ jobs:
           #!/usr/bin/env bash
           set -uo pipefail
           src="$1"
+          [ -z "$src" ] && exit 0
           short="${src##*/}"; case "$short" in *:*) ;; *) short="$short:latest";; esac
           dst="$REGISTRY/$NAMESPACE/$short"
           f=$(mktemp -u /tmp/res.XXXXXX)
@@ -85,20 +86,22 @@ jobs:
 
           xargs -a /tmp/pending.txt -d '\n' -P 3 -n1 /tmp/sync_one.sh
 
-          for okf in /tmp/res.*.ok; do [ -e "$okf" ] && cat "$okf" >> /tmp/new_ok.txt; done
+          # 汇总用 find：没有匹配文件时也返回 0，避免 ls 报错在 -e/pipefail 下杀死本步骤
+          find /tmp -maxdepth 1 -name 'res.*.ok' -exec cat {} + >> /tmp/new_ok.txt
           sort -u /tmp/new_ok.txt -o /tmp/new_ok.txt
-          failc=$(ls /tmp/res.*.fail 2>/dev/null | wc -l | tr -d ' ')
-          echo "summary: ok=$(wc -l < /tmp/new_ok.txt | tr -d ' ') fail=$failc"
-          if ls /tmp/res.*.fail >/dev/null 2>&1; then
-            echo "----- failed -----"; for ff in /tmp/res.*.fail; do cat "$ff"; done
-          fi
           if [ -s /tmp/new_ok.txt ]; then
             cat /tmp/new_ok.txt >> "$STATE_FILE"
             { echo "# 已成功同步的镜像状态文件，由 workflow 自动维护，请勿手动编辑。"
               grep -vE '^[[:space:]]*(#|$)' "$STATE_FILE" | sort -u; } > "$STATE_FILE.tmp"
             mv "$STATE_FILE.tmp" "$STATE_FILE"
           fi
-          test "$failc" -eq 0
+          fail_list=$(find /tmp -maxdepth 1 -name 'res.*.fail' -exec cat {} +)
+          echo "summary: ok=$(wc -l < /tmp/new_ok.txt | tr -d ' ') fail=$( [ -n "$fail_list" ] && printf '%s\n' "$fail_list" | wc -l | tr -d ' ' || echo 0 )"
+          if [ -n "$fail_list" ]; then
+            echo "----- failed -----"
+            echo "$fail_list"
+            exit 1
+          fi
 
       - name: Commit state
         if: always() && github.event_name != 'pull_request'
