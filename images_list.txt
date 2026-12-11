@@ -15,3 +15,12 @@ docker.io/library/eclipse-temurin:8
 # 版本查询：https://github.com/open-telemetry/opentelemetry-collector-releases/releases
 docker.io/otel/opentelemetry-collector:0.166.0
 docker.io/otel/opentelemetry-collector-contrib:0.166.0
+
+# Jaeger（官方 Docker Hub 组织 jaegertracing，tag 随 GitHub release，无 v 前缀）
+# 版本查询：https://github.com/jaegertracing/jaeger/releases
+# 如需 ES/Cassandra 辅助 Job 镜像可追加 jaegertracing/jaeger-es-index-cleaner 等同版本镜像
+docker.io/jaegertracing/jaeger:2.23.0
+
+# Grafana（官方 Docker Hub 组织 grafana，tag 随 GitHub release，无 v 前缀）
+# 版本查询：https://github.com/grafana/grafana/releases
+docker.io/grafana/grafana:13.4.0
