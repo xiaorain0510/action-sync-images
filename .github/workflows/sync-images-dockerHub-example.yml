@@ -74,7 +74,7 @@ jobs:
             echo "SKIP(exists) $short"; echo "$src" > "$f.ok"; exit 0
           fi
           echo "SYNC [amd64] $src -> $dst"
-          if timeout 900 skopeo copy --retry-times 3 \
+          if timeout 2400 skopeo copy --retry-times 3 \
                --override-os linux --override-arch amd64 \
                --dest-creds "$CREDS" "docker://$src" "docker://$dst"; then
             echo "OK $short"; echo "$src" > "$f.ok"
