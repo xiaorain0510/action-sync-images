@@ -25,3 +25,10 @@ docker.io/jaegertracing/jaeger:2.23.0
 # Grafana（官方 Docker Hub 组织 grafana，tag 随 GitHub release，无 v 前缀）
 # 版本查询：https://github.com/grafana/grafana/releases
 docker.io/grafana/grafana:13.4.0
+
+# Prometheus 生态（官方 Docker Hub 组织 prom，tag 与 GitHub release 一致带 v 前缀；另有 quay.io/prometheus/* 同源）
+# 版本查询：https://github.com/prometheus/prometheus/releases 等
+docker.io/prom/prometheus:v3.17.0
+docker.io/prom/node-exporter:v1.13.1
+docker.io/prom/alertmanager:v0.35.1
+docker.io/prom/pushgateway:v1.11.4
