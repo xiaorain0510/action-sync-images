@@ -33,3 +33,5 @@ docker.io/prom/prometheus:v3.17.0
 docker.io/prom/node-exporter:v1.13.1
 docker.io/prom/alertmanager:v0.35.1
 docker.io/prom/pushgateway:v1.11.4
+
+docker.io/grafana/tempo:2.6.1
